@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bomberos Pedraza - Sistema de Gestión</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore-compat.js"></script>
+</head>
+<body class="bg-slate-900 text-white m-0 p-0">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        const firebaseConfig = {
+            authDomain: "bomberospedraza-bcd14.firebaseapp.com",
+            projectId: "bomberospedraza-bcd14",
+            storageBucket: "bomberospedraza-bcd14.firebasestorage.app",
+            messagingSenderId: "723820032016",
+            appId: "1:723820032016:web:69e5fbb35310ae2fb5da95"
+        };
+        
+        const appId = 'bomberos-pedraza-oficial';
+        let db;
+
+        try {
+            if (!firebase.apps.length) {
+                const app = firebase.initializeApp(firebaseConfig);
+                db = firebase.firestore(app);
+            } else {
+                db = firebase.firestore();
+            }
+        } catch (e) { console.error("Error inicializando Firebase:", e); }
+
+        const CATALOGO_SERVICIOS = {
+            "Incendios": ["Incendio Estructural (Industrial)", "Incendio Estructural (Comercial)", "Incendio Estructural (Residencial)", "Incendio de Vehículo", "Incendio Forestal / Vegetación", "Incendio de Basura / Desechos"],
+            "Accidentes de Tránsito": ["Colisión entre vehículos", "Colisión entre motocicletas", "Colisión vehículo vs motocicleta", "Colisión contra objeto fijo", "Derrape de motocicleta", "Atropello"],
+            "Atención Prehospitalaria": ["Soporte Básico De Vida", "Verificación De Signos Vitales", "Cuantificación De Presión Arterial", "Nebulización", "Suministro de medicamentos"],
+            "Traslados": ["Traslado Urbano", "Traslado Extracomunal/Estadal", "Traslado Nacional"],
+            "Gestión de Riesgos": ["Inspección Por Análisis De Riesgo", "Inspección De Estructura Colapsada", "Inspección Por Tendido Eléctrico Caído En Inmueble", "Inspección Por Tendido Eléctrico Caído En Vía Publica", "Inspección Por Árbol En Condición De Riesgo", "Inspección Por Análisis De Riesgo En Institución Publica", "Inspecciones Por Análisis De Riesgo En Rio/Caño/Canal", "Derrumbes", "Deslizamiento", "Inundaciones", "Anegaciones", "Desalojo", "Sectores Afectados", "Inmuebles Afectados", "Calles Afectadas", "Familias Afectadas", "Habitantes Afectados", "Caños Afectados", "Puentes Afectados"],
+            "Materiales Peligrosos (MATPEL)": ["Derrame De Productos Químicos", "Escape De Productos Químicos", "Eliminación De Peligro Por Derrame De Combustible", "Personas Lesionadas Por Matpel", "Personas Fallecidas Por Matpel", "Lesionados Por Intoxicaciones", "Fallecidos Por Intoxicaciones", "Inspección Por Escape G.L.P.", "Inspección Por Escape En Tuberia De Gas Directo", "Mitigación De Peligro Por Tuberia De Gas Directo", "Deflagración Por Tuberia De Gas Directo", "Fallecidos En Deflagración Por Tuberia De Gas Directo", "Lesionados En Deflagración Por Tuberia De Gas Directo", "Mitigación De Peligro Por Escape De G.L.P.", "Deflagración Por G.L.P.", "Fallecidos En Deflagración Por G.L.P.", "Lesionados En Deflagración"],
+            "División De Prevención E Investigación De Siniestro": ["Inspección Por Decreto 2195", "Investigación De Incendios", "Evaluación De Riesgo Por Normas Covenin", "Experticias Por Incendios En Inmuebles", "Inspección De Establecimientos Por Artificios Pirotécnicos"],
+            "Apoyo Hídrico": ["Abastecimiento De Agua Comunidades", "Abastecimiento De Agua Centros Hospitalarios", "Abastecimiento De Agua Centros Educativo", "Abastecimiento De Agua En Institución Publica", "Abastecimiento De Agua En Lugares De Esparcimiento"],
+            "Servicios Comunitarios": ["Frente Preventivo", "Practica Bomberil", "Preparaciones Internas", "Preparaciones Comunitaria", "Preparaciones En Centros Educativo", "Preparaciones En Empresas", "Preparaciones Instituciones Publicas", "Practica De Brigada Infantil/Juvenil"],
+            "Servicios Generales": ["Despeje de árboles / Riesgo", "Control de enjambres / Animales", "Apertura de vivienda (Emergencia)"]
+        };
+
+        const ORGANISMOS = ["Policia Nacional Bolivariana", "Policia Nacional Bolivariana (Servicio de Transito)", "Policia Estado Barinas", "Guardia Nacional Bolivariana", "Ejercito Nacional Bolivariano", "Milicia Nacional Bolivariana", "CICPC-Barinas", "CICPC-Socopo", "DGCIM", "SEBIN", "DIP", "Proteccion Civil-Barinas", "Proteccion Civil Socopo", "Bomberos Municipales Barinas", "Bomberos Municipales Socopo", "Alcaldia Municipio Pedraza"];
+        const UNIDADES = ["Unidad 03 VIR", "Unidad 05 Ambulancia", "Unidad 06 Táctica y Apoyo", "Unidad 07 Cisterna", "Unidad 04 Moto", "Vehículo Particular"];
+        const PARROQUIAS = ["PARROQUIA CIUDAD BOLIVIA", "PARROQUIA JOSE FELIX RIBAS", "PARROQUIA IGNACIO BRICEÑO", "PARROQUIA JOSE ANTONIO PAEZ"];
+
+        function App() {
+            const [activeTab, setActiveTab] = useState('formulario');
+            const [minutas, setMinutas] = useState([]);
+            const [menuUnidades, setMenuUnidades] = useState(false);
+            const [menuOrganismos, setMenuOrganismos] = useState(false);
+            const menuUnidadesRef = useRef(null);
+            const menuOrganismosRef = useRef(null);
+            
+            const [form, setForm] = useState({ 
+                fecha: new Date().toISOString().split('T')[0], 
+                turno: 'A', 
+                funcionario: 'Sgt. Primero Pérez', 
+                categoria: 'Incendios', 
+                subcategoria: 'Incendio Estructural (Industrial)', 
+                ubicacion: PARROQUIAS[0],
+                unidades: [],
+                organismos: [],
+                observaciones: '',
+                imagen: null
+            });
+
+            useEffect(() => {
+                const handleClickOutside = (e) => { 
+                    if (menuUnidadesRef.current && !menuUnidadesRef.current.contains(e.target)) setMenuUnidades(false);
+                    if (menuOrganismosRef.current && !menuOrganismosRef.current.contains(e.target)) setMenuOrganismos(false);
+                };
+                document.addEventListener("mousedown", handleClickOutside);
+                
+                if (!db) return;
+                const colRef = db.collection('artifacts').doc(appId).collection('public').doc('data').collection('minutas');
+                const unsubscribe = colRef.onSnapshot(snapshot => {
+                    const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    setMinutas(data.sort((a, b) => b.id - a.id));
+                });
+                return () => {
+                    document.removeEventListener("mousedown", handleClickOutside);
+                    unsubscribe();
+                };
+            }, []);
+
+            const toggleArray = (arr, item) => arr.includes(item) ? arr.filter(i => i !== item) : [...arr, item];
+
+            const manejarImagen = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (event) => setForm(prev => ({ ...prev, imagen: event.target.result }));
+                reader.readAsDataURL(file);
+            };
+
+            const exportarCSV = () => {
+                let csvContent = "data:text/csv;charset=utf-8,Fecha,Turno,Categoria,Subcategoria,Unidades,Organismos,Observaciones\n";
+                minutas.forEach(m => {
+                    const row = [m.fecha, m.turno, m.categoria, m.subcategoria, (m.unidades || []).join(';'), (m.organismos || []).join(';'), m.observaciones.replace(/,/g, " ")].join(",");
+                    csvContent += row + "\n";
+                });
+                const encodedUri = encodeURI(csvContent);
+                const link = document.createElement("a");
+                link.setAttribute("href", encodedUri);
+                link.setAttribute("download", "minutas_bomberos.csv");
+                document.body.appendChild(link);
+                link.click();
+            };
+
+            const guardar = async (e) => {
+                e.preventDefault();
+                try {
+                    await db.collection('artifacts').doc(appId).collection('public').doc('data').collection('minutas').add({ ...form, id: Date.now() });
+                    setForm(prev => ({...prev, observaciones: '', imagen: null, unidades: [], organismos: []}));
+                    alert('¡Minuta guardada con éxito!');
+                } catch (err) { alert("Error al guardar."); }
+            };
+
+            const compartirTexto = (m) => {
+                return `*MINUTA DE SERVICIO - BOMBEROS PEDRAZA*\n\n` +
+                       `*Fecha:* ${m.fecha}\n` +
+                       `*Categoría:* ${m.categoria}\n` +
+                       `*Detalle:* ${m.subcategoria}\n` +
+                       `*Unidades:* ${(m.unidades || []).join(', ')}\n` +
+                       `*Organismos:* ${(m.organismos || []).join(', ')}\n` +
+                       `*Obs:* ${m.observaciones}`;
+            };
+
+            return (
+                <div className="p-4 max-w-md mx-auto">
+                    <header className="bg-red-800 p-4 rounded-xl mb-6 text-center shadow-lg">
+                        <h1 className="font-bold text-xl mb-3 text-white">BOMBEROS PEDRAZA</h1>
+                        <div className="flex gap-1 justify-center text-xs">
+                            <button onClick={() => setActiveTab('formulario')} className={`px-3 py-2 rounded-lg font-semibold ${activeTab === 'formulario' ? 'bg-red-600' : 'bg-red-900'}`}>Registrar</button>
+                            <button onClick={() => setActiveTab('historial')} className={`px-3 py-2 rounded-lg font-semibold ${activeTab === 'historial' ? 'bg-red-600' : 'bg-red-900'}`}>Historial</button>
+                        </div>
+                    </header>
+
+                    {activeTab === 'formulario' ? (
+                        <form onSubmit={guardar} className="bg-slate-800 p-6 rounded-xl space-y-4 shadow-xl border border-slate-700">
+                            <div className="grid grid-cols-2 gap-2">
+                                <input type="date" value={form.fecha} onChange={e => setForm({...form, fecha: e.target.value})} className="bg-slate-900 p-2 rounded border border-slate-700 text-white" />
+                                <select value={form.turno} onChange={e => setForm({...form, turno: e.target.value})} className="bg-slate-900 p-2 rounded border border-slate-700 text-white">
+                                    <option>A</option><option>B</option><option>C</option>
+                                </select>
+                            </div>
+                            
+                            <select value={form.categoria} onChange={e => setForm({...form, categoria: e.target.value, subcategoria: CATALOGO_SERVICIOS[e.target.value][0]})} className="w-full bg-slate-900 p-2 rounded border border-slate-700 text-white">
+                                {Object.keys(CATALOGO_SERVICIOS).map(c => <option key={c}>{c}</option>)}
+                            </select>
+                            <select value={form.subcategoria} onChange={e => setForm({...form, subcategoria: e.target.value})} className="w-full bg-slate-900 p-2 rounded border border-slate-700 text-white">
+                                {CATALOGO_SERVICIOS[form.categoria].map(s => <option key={s}>{s}</option>)}
+                            </select>
+
+                            <div className="relative" ref={menuUnidadesRef}>
+                                <button type="button" onClick={() => setMenuUnidades(!menuUnidades)} className="w-full bg-slate-900 p-2 rounded border border-slate-700 text-left flex justify-between items-center text-white">
+                                    <span>Unidades ({form.unidades.length})</span> <span>{menuUnidades ? '▲' : '▼'}</span>
+                                </button>
+                                {menuUnidades && <div className="absolute z-20 w-full bg-slate-800 border border-slate-700 p-2 rounded mt-1 shadow-2xl max-h-40 overflow-y-auto">
+                                    {UNIDADES.map(u => <label key={u} className="block text-sm py-1"><input type="checkbox" checked={form.unidades.includes(u)} onChange={() => setForm({...form, unidades: toggleArray(form.unidades, u)})} /> {u}</label>)}
+                                </div>}
+                            </div>
+
+                            <div className="relative" ref={menuOrganismosRef}>
+                                <button type="button" onClick={() => setMenuOrganismos(!menuOrganismos)} className="w-full bg-slate-900 p-2 rounded border border-slate-700 text-left flex justify-between items-center text-white">
+                                    <span>Organismos ({form.organismos.length})</span> <span>{menuOrganismos ? '▲' : '▼'}</span>
+                                </button>
+                                {menuOrganismos && <div className="absolute z-20 w-full bg-slate-800 border border-slate-700 p-2 rounded mt-1 shadow-2xl max-h-40 overflow-y-auto">
+                                    {ORGANISMOS.map(o => <label key={o} className="block text-sm py-1"><input type="checkbox" checked={form.organismos.includes(o)} onChange={() => setForm({...form, organismos: toggleArray(form.organismos, o)})} /> {o}</label>)}
+                                </div>}
+                            </div>
+
+                            <input type="file" accept="image/*" onChange={manejarImagen} className="w-full bg-slate-900 p-2 rounded border border-slate-700 text-white" />
+                            <textarea value={form.observaciones} onChange={e => setForm({...form, observaciones: e.target.value})} className="w-full bg-slate-900 p-2 rounded border border-slate-700 h-24 text-white" placeholder="Observaciones..." required></textarea>
+                            <button type="submit" className="w-full bg-red-600 py-3 rounded-lg font-bold">GUARDAR</button>
+                        </form>
+                    ) : (
+                        <div className="space-y-4">
+                            <button onClick={exportarCSV} className="w-full bg-emerald-600 py-2 rounded-lg font-bold mb-4">Descargar CSV</button>
+                            {minutas.map(m => (
+                                <div key={m.id} className="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                                    {m.imagen && <img src={m.imagen} className="mb-3 rounded-lg w-full h-40 object-cover" />}
+                                    <p className="font-bold text-red-400">{m.categoria}</p>
+                                    <p className="text-sm">{m.subcategoria}</p>
+                                    <p className="text-xs text-slate-400 mt-2">Unidades: {(m.unidades || []).join(', ')}</p>
+                                    <p className="text-xs text-slate-400">Org: {(m.organismos || []).join(', ')}</p>
+                                    <div className="flex gap-2 mt-3 pt-3 border-t border-slate-700">
+                                        <button onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(compartirTexto(m))}`)} className="bg-green-600 text-white text-xs px-3 py-1 rounded shadow-lg">WhatsApp</button>
+                                        <button onClick={() => window.open(`https://t.me/share/url?text=${encodeURIComponent(compartirTexto(m))}`)} className="bg-blue-500 text-white text-xs px-3 py-1 rounded shadow-lg">Telegram</button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
